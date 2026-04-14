@@ -6,7 +6,7 @@ import sys
 script_dir = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, script_dir)
 
-from src.analyzer import load_medical_data, perform_comprehensive_analysis
+from src.analyzer import load_medical_data, perform_comprehensive_analysis, perform_clustering
 from src.visualizer import generate_all_medical_charts
 
 def generate_report(analysis_results, output_file='output/medical_report.txt'):

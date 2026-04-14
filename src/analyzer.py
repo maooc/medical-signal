@@ -2,6 +2,8 @@ import numpy as np
 import pandas as pd
 from scipy import signal, stats
 from scipy.fft import fft, fftfreq
+from sklearn.cluster import KMeans
+from sklearn.preprocessing import StandardScaler
 
 def load_medical_data(file_path='data/medical_signals.csv'):
     df = pd.read_csv(file_path)
@@ -28,7 +30,7 @@ def calculate_heart_rate_variability(peaks, sampling_rate=250):
     if len(peaks) < 2:
         return {'hrv': 0, 'sdnn': 0, 'rmssd': 0, 'mean_rr': 0, 'rr_intervals': []}
     
-    rr_intervals = np.diff(peaks) / sampling_rate
+    rr_intervals = np.diff(peaks) / sampling_rate * 1000
     
     sdnn = np.std(rr_intervals)
     rmssd = np.sqrt(np.mean(np.diff(rr_intervals) ** 2))
@@ -173,6 +175,44 @@ def perform_comprehensive_analysis(df):
         all_results.append(sample_results)
     
     return all_results
+
+def perform_clustering(analysis_results, n_clusters=2):
+    feature_matrix = []
+    sample_ids = []
+    
+    for result in analysis_results:
+        features = [
+            result['heart_rate'],
+            result['ecg']['hrv']['sdnn'],
+            result['ecg']['hrv']['rmssd'],
+            result['ecg']['hrv']['mean_rr'],
+            result['emg']['rms'],
+            result['emg']['dominant_frequency'],
+            result['gsr']['num_peaks'],
+            result['gsr']['mean_tonic']
+        ]
+        feature_matrix.append(features)
+        sample_ids.append(result['sample_id'])
+    
+    feature_matrix = np.array(feature_matrix)
+    
+    scaler = StandardScaler()
+    features_scaled = scaler.fit_transform(feature_matrix)
+    
+    kmeans = KMeans(n_clusters=n_clusters, random_state=42, n_init=10)
+    cluster_labels = kmeans.fit_predict(features_scaled)
+    
+    clustered_results = []
+    for i, result in enumerate(analysis_results):
+        result_with_cluster = result.copy()
+        result_with_cluster['cluster'] = int(cluster_labels[i])
+        clustered_results.append(result_with_cluster)
+    
+    return {
+        'clustered_results': clustered_results,
+        'cluster_centers': kmeans.cluster_centers_,
+        'feature_names': ['heart_rate', 'sdnn', 'rmssd', 'mean_rr', 'emg_rms', 'emg_freq', 'gsr_peaks', 'gsr_tonic']
+    }
 
 if __name__ == '__main__':
     df = load_medical_data()
