@@ -2,6 +2,8 @@ import numpy as np
 import pandas as pd
 from scipy import signal, stats
 from scipy.fft import fft, fftfreq
+from sklearn.cluster import KMeans
+from sklearn.preprocessing import StandardScaler
 
 def load_medical_data(file_path='data/medical_signals.csv'):
     df = pd.read_csv(file_path)
@@ -28,7 +30,7 @@ def calculate_heart_rate_variability(peaks, sampling_rate=250):
     if len(peaks) < 2:
         return {'hrv': 0, 'sdnn': 0, 'rmssd': 0, 'mean_rr': 0, 'rr_intervals': []}
     
-    rr_intervals = np.diff(peaks) / sampling_rate
+    rr_intervals = np.diff(peaks) / sampling_rate * 1000
     
     sdnn = np.std(rr_intervals)
     rmssd = np.sqrt(np.mean(np.diff(rr_intervals) ** 2))
@@ -164,15 +166,81 @@ def analyze_sample(sample_data):
 def perform_comprehensive_analysis(df):
     samples = df['sample_id'].unique()
     all_results = []
-    
+
     for sample_id in samples:
         sample_data = df[df['sample_id'] == sample_id].copy()
         sample_results = analyze_sample(sample_data)
         sample_results['sample_id'] = sample_id
         sample_results['heart_rate'] = sample_data['heart_rate'].iloc[0]
         all_results.append(sample_results)
-    
+
     return all_results
+
+
+def cluster_samples(analysis_results, n_clusters=3, feature_keys=None):
+    if feature_keys is None:
+        feature_keys = [
+            ('ecg', 'hrv', 'sdnn'),
+            ('ecg', 'hrv', 'rmssd'),
+            ('ecg', 'hrv', 'mean_rr'),
+            ('ecg', 'r_peak_count'),
+            ('emg', 'rms'),
+            ('emg', 'dominant_frequency'),
+            ('gsr', 'num_peaks'),
+            ('gsr', 'amplitude')
+        ]
+
+    features = []
+    valid_indices = []
+
+    for i, result in enumerate(analysis_results):
+        row = []
+        valid = True
+        for key_path in feature_keys:
+            try:
+                value = result
+                for key in key_path:
+                    value = value[key]
+                if isinstance(value, (int, float)) and not np.isnan(value):
+                    row.append(value)
+                else:
+                    valid = False
+                    break
+            except (KeyError, TypeError):
+                valid = False
+                break
+
+        if valid and len(row) == len(feature_keys):
+            features.append(row)
+            valid_indices.append(i)
+
+    if len(features) < n_clusters:
+        return {
+            'labels': [-1] * len(analysis_results),
+            'centers': None,
+            'inertia': None,
+            'valid_indices': valid_indices
+        }
+
+    features_array = np.array(features)
+
+    scaler = StandardScaler()
+    features_scaled = scaler.fit_transform(features_array)
+
+    kmeans = KMeans(n_clusters=n_clusters, random_state=42, n_init=10)
+    labels_valid = kmeans.fit_predict(features_scaled)
+
+    labels = [-1] * len(analysis_results)
+    for idx, label in zip(valid_indices, labels_valid):
+        labels[idx] = label
+
+    return {
+        'labels': labels,
+        'centers': kmeans.cluster_centers_,
+        'inertia': kmeans.inertia_,
+        'valid_indices': valid_indices,
+        'feature_keys': feature_keys
+    }
 
 if __name__ == '__main__':
     df = load_medical_data()
