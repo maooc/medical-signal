@@ -2,6 +2,8 @@ import numpy as np
 import pandas as pd
 from scipy import signal, stats
 from scipy.fft import fft, fftfreq
+from sklearn.preprocessing import StandardScaler
+from sklearn.cluster import KMeans
 
 def load_medical_data(file_path='data/medical_signals.csv'):
     df = pd.read_csv(file_path)
@@ -28,7 +30,7 @@ def calculate_heart_rate_variability(peaks, sampling_rate=250):
     if len(peaks) < 2:
         return {'hrv': 0, 'sdnn': 0, 'rmssd': 0, 'mean_rr': 0, 'rr_intervals': []}
     
-    rr_intervals = np.diff(peaks) / sampling_rate
+    rr_intervals = np.diff(peaks) / sampling_rate * 1000
     
     sdnn = np.std(rr_intervals)
     rmssd = np.sqrt(np.mean(np.diff(rr_intervals) ** 2))
@@ -109,6 +111,34 @@ def perform_frequency_analysis(signal_data, sampling_rate=250):
         'lf_power': lf_power,
         'hf_power': hf_power,
         'lf_hf_ratio': lf_hf_ratio
+    }
+
+def perform_kmeans_clustering(features, n_clusters=3, random_state=42):
+    if len(features) < n_clusters:
+        return {
+            'labels': np.zeros(len(features), dtype=int),
+            'cluster_centers': None,
+            'inertia': 0,
+            'n_clusters': len(features)
+        }
+    
+    features_array = np.array(features)
+    if features_array.ndim == 1:
+        features_array = features_array.reshape(-1, 1)
+    
+    scaler = StandardScaler()
+    features_scaled = scaler.fit_transform(features_array)
+    
+    kmeans = KMeans(n_clusters=n_clusters, random_state=random_state, n_init=10)
+    labels = kmeans.fit_predict(features_scaled)
+    
+    return {
+        'labels': labels,
+        'cluster_centers': scaler.inverse_transform(kmeans.cluster_centers_),
+        'inertia': kmeans.inertia_,
+        'n_clusters': n_clusters,
+        'scaler': scaler,
+        'kmeans_model': kmeans
     }
 
 def detect_artifacts(signal_data, threshold=3):
