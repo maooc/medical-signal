@@ -11,7 +11,7 @@ def preprocess_ecg(ecg_signal, sampling_rate=250):
     filtered = signal.butter(3, [0.5, 50], btype='band', fs=sampling_rate, output='sos')
     ecg_filtered = signal.sosfilt(filtered, ecg_signal)
     
-    ecg_normalized = (ecg_filtered - np.mean(ecg_filtered)) / np.max(ecg_filtered)
+    ecg_normalized = (ecg_filtered - np.mean(ecg_filtered)) / np.std(ecg_filtered)
     
     return ecg_normalized
 
@@ -28,7 +28,7 @@ def calculate_heart_rate_variability(peaks, sampling_rate=250):
     if len(peaks) < 2:
         return {'hrv': 0, 'sdnn': 0, 'rmssd': 0, 'mean_rr': 0, 'rr_intervals': []}
     
-    rr_intervals = np.diff(peaks) / sampling_rate * 1000
+    rr_intervals = np.diff(peaks) / sampling_rate
     
     sdnn = np.std(rr_intervals)
     rmssd = np.sqrt(np.mean(np.diff(rr_intervals) ** 2))
@@ -47,7 +47,7 @@ def analyze_emg(emg_signal):
     envelope = np.abs(signal.hilbert(emg_signal))
     envelope_filtered = signal.medfilt(envelope, kernel_size=51)
     
-    mean_amplitude = np.mean(emg_signal) * 2
+    mean_amplitude = np.mean(emg_signal)
     rms = np.sqrt(np.mean(emg_signal ** 2))
     
     fft_result = fft(emg_signal)
